@@ -37,7 +37,7 @@ Teil 2:  Benutzer ──> Orchestrator + LLM ══A2A══> Lager-Agent       
 | 07 | [Bausteine eines A2A-Agenten](07_a2a_agent.md) | Sachwissen | Agent Card, Skills, AgentExecutor, Parts, Artefakte, JSON-RPC-Methoden, Regeln der drei Fachagenten |
 | 08 | [Systemarchitektur mit A2A, MCP und LLM](08_a2a_architecture.md) | Sachwissen | Sequenzdiagramme ohne und mit LLM, Task-Lebenszyklus, Werkzeug oder Kollege, Agent und Harness, Vertrauen |
 | 09 | [A2A-Kommunikation mit Wireshark](09_a2a_wireshark.md) | Laborübung | Discovery von drei Agent Cards, SendMessage, Freigabe-Rückfrage, Streaming, Auswahl des LLM im Mitschnitt |
-| 10 | [Das A2A-Protokoll von Hand](10_a2a_protokoll.md) | Laborübung | PowerShell und curl.exe als Gegenstück zum Inspector |
+| 10 | [A2A-Kommunikation mit dem A2A Inspector](10_a2a_inspector.md) | Laborübung | Gegenstück zum MCP Inspector: Agent Cards prüfen, Aufträge, Rückfrage, Freigabe, Streaming, Traffic, Fehler; Anhang PowerShell und curl.exe |
 | Zusatz | [Vorschläge für weitere Fachagenten](zusatz_fachagenten.md) | Hintergrund | Öffentliche Verzeichnisse und eigene Fachagenten zum Ausbauen |
 
 ## Ordner
@@ -45,14 +45,14 @@ Teil 2:  Benutzer ──> Orchestrator + LLM ══A2A══> Lager-Agent       
 | Ordner | Inhalt |
 |---|---|
 | `code/` | Code zu Teil 1 (MCP) |
-| `code_a2a/` | Code zu Teil 2 (A2A), mit eigener `requirements.txt`: drei Fachagenten, `fachagenten_starten.py`, `agenten.json`, Client ohne LLM, Orchestrator mit Ollama; `anfragen/` enthält rohe JSON-RPC-Anfragen für Kapitel 10 |
+| `code_a2a/` | Code zu Teil 2 (A2A), mit eigener `requirements.txt`: drei Fachagenten, `fachagenten_starten.py`, `agenten.json`, Client ohne LLM, Orchestrator mit Ollama; `anfragen/` enthält rohe JSON-RPC-Anfragen für den Anhang von Kapitel 10 |
 | `images/` | banner.png, next.png, previous.png (für beide Teile) |
 
 ## Voraussetzungen und Versionen
 
 - Windows mit PowerShell, Python 3.11 oder höher
 - Ollama mit `qwen2.5-coder:3b` (lokal, kein API-Schlüssel nötig)
-- Für die Laborübungen: Wireshark mit Npcap (Loopback), Node.js (MCP Inspector)
+- Für die Laborübungen: Wireshark mit Npcap (Loopback), Node.js (MCP Inspector), A2A Inspector ab 1.0.0-alpha.2 (eine Programmdatei, kein Python/Node nötig)
 - Jeder Teil hat eine eigene `requirements.txt` und eine eigene virtuelle Umgebung
   - Teil 1: `mcp` 2.x, `ollama` 0.6.x
   - Teil 2: `a2a-sdk` 1.3.x (A2A-Spezifikation 1.0), `mcp` 2.x, `uvicorn`, `ollama` 0.6.x
@@ -70,7 +70,7 @@ Getestet 11/2026.
 | 1:25 | Lab 03: Orchestrator mit LLM wählt den Fachagenten |
 | 1:45 | Pause |
 | 1:55 | Kapitel 08: Sequenzdiagramm gemeinsam nachzeichnen, Werkzeug oder Kollege |
-| 2:15 | Kapitel 09 (Wireshark) oder Kapitel 10 (PowerShell), je nach Gruppe |
+| 2:15 | Kapitel 09 (Wireshark) oder Kapitel 10 (A2A Inspector), je nach Gruppe |
 | 2:45 | Reflexion und Transfer, z. B. Klassenfahrt: Wer ist Orchestrator, welche Fachagenten, welche Werkzeuge? |
 
 ## Lizenz

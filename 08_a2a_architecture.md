@@ -351,7 +351,7 @@ stateDiagram-v2
 
 | Weg | Methode | Geeignet für | Im Beispiel |
 |---|---|---|---|
-| **Abfragen (Polling)** | `GetTask` regelmäßig aufrufen | einfach, immer möglich | Laborübung 2 |
+| **Abfragen (Polling)** | `GetTask` regelmäßig aufrufen | einfach, immer möglich | A2A Inspector, Reiter Tasks (Kapitel 10) |
 | **Streaming** | `SendStreamingMessage`, Ereignisse per Server-Sent Events | Sekunden bis Minuten | `a2a_client.py --stream` |
 | **Push-Benachrichtigung** | Rückmeldeadresse hinterlegen, der Agent meldet sich | Stunden bis Tage | nicht umgesetzt |
 
@@ -385,7 +385,7 @@ Die Grenze ist nicht technisch scharf. Die Frage „Will ich bestimmen, was pass
 
 - **LLM (im Orchestrator):** Braucht es einen Fachagenten? Welchen? Welche Menge? Wie lautet die Antwort?
 - **Orchestrator (Programm):** Discovery aller Agent Cards, A2A-Aufträge, Rückfragen an den Menschen weiterreichen
-- **Fachagenten:** Auftrag verstehen, nach eigenen Regeln entscheiden (erledigen, nachfragen, ablehnen, abbrechen), Werkzeug benutzen, Ergebnis liefern
+- **Fachagenten:** Auftrag verstehen (hier per Schlüsselwörtern oder data-Part, ohne LLM), nach eigenen Regeln entscheiden (erledigen, nachfragen, ablehnen, abbrechen), Werkzeug benutzen, Ergebnis liefern
 - **MCP-Server und Tools:** Lagerdaten, Katalogdaten, Raumbelegung liefern
 
 ---
@@ -434,6 +434,17 @@ Gleicher Aufbau, aber die „Werkzeuge“ sind Fachagenten. Das LLM wählt einen
 | Selbstständigkeit | Der Orchestrator gibt nur den Auftrag, nicht den Lösungsweg |
 
 > **Kernerkenntnis (siehe [Kapitel 06](06_a2a_lab.md#rollen-orchestrator-fachagent-werkzeug)):** Der Lager-Agent ist der MCP-Client aus Teil 1, der sein LLM abgegeben (es sitzt jetzt im Orchestrator) und dafür eine A2A-Schnittstelle mit Agent Card bekommen hat. Zum Agenten macht ihn nicht ein Sprachmodell, sondern dass er einen Auftrag selbstständig erledigt und seinen Zustand meldet. Bestell- und Raumbuchungs-Agent sind genauso gebaut.
+
+**Warum steckt das LLM im Orchestrator und nicht in den Fachagenten?**
+
+| | Fachagent ohne LLM | Orchestrator mit LLM |
+|---|---|---|
+| **Eingabe** | kurzer, gleichartiger Auftrag („Haben wir 24 blaue Patchkabel?“ oder data-Part) | freie Sprache eines Menschen, mit Rechnungen, Umschreibungen, Verneinungen |
+| **Entscheider** | feste Regeln, Wortlisten, regulärer Ausdruck ([Kapitel 07](07_a2a_agent.md#3-den-auftrag-verstehen)) | Sprachmodell |
+| **Verhalten** | immer gleich, prüfbar, schnell, ohne Kosten pro Anfrage | flexibel, aber nicht immer gleich (siehe Hinweise in Kapitel 06, Lab 03) |
+| **Grenze** | versteht nur, was in den Listen steht („Scharlach“, „zwölf“, „nur nicht blau“ scheitern) | kann sich irren oder Angaben erfinden |
+
+A2A legt nicht fest, was in einem Agenten steckt. In der Praxis sind viele Fachagenten deterministische Dienste mit A2A-Schnittstelle, z. B. Lagerabfrage, Preisberechnung oder ERP-Anbindung. Ein LLM setzt man dort ein, wo Sprache verstanden oder geplant werden muss, typischerweise im Orchestrator. Er übersetzt die freie Anfrage in einen sauberen Auftrag für den Fachagenten. Wie gut das gelingt, zeigt der Vergleich von [Aufgabe 2.8 und 3.4](06_a2a_lab.md#aufgabe-28-grenzen-der-schlüsselwortsuche) in Kapitel 06.
 
 ### Transferaufgabe: Vom Mini-Harness zum Agent-Loop
 

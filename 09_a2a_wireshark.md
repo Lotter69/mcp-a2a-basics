@@ -181,7 +181,7 @@ Content-Type: application/json
 | Element | Bedeutung |
 |---|---|
 | `POST /` an Port 9999 | Alle A2A-Aufträge an **diesen** Fachagenten gehen an dieselbe Adresse. Der Port bestimmt, welcher Fachagent beauftragt wird |
-| Header `A2A-Version: 1.0` | Der Client nennt die Protokollversion. Ohne ihn lehnt der Server ab (siehe Laborübung 2) |
+| Header `A2A-Version: 1.0` | Der Client nennt die Protokollversion. Ohne ihn lehnt der Server ab (siehe Laborübung 2, Schritt 12) |
 | `"jsonrpc": "2.0"`, `"id"` | JSON-RPC 2.0, wie bei MCP. Die `id` ordnet die Antwort der Anfrage zu |
 | `"method": "SendMessage"` | Die gewünschte A2A-Operation |
 | `"role": "ROLE_USER"` | Die Nachricht kommt vom Auftraggeber (die Rolle heißt auch bei einem Agenten als Auftraggeber `ROLE_USER`) |
@@ -374,7 +374,7 @@ Wählt das LLM einen anderen Fachagenten oder delegiert es gar nicht, weicht Ihr
 
 ---
 
-**Weiter mit Laborübung 2: A2A-Protokoll von Hand!** →
+**Weiter mit Laborübung 2: A2A-Kommunikation mit dem A2A Inspector!** →
 
 ## Autoren und Urheberrecht
 - Created by: Michael Lotter
@@ -384,5 +384,5 @@ Wählt das LLM einen anderen Fachagenten oder delegiert es gar nicht, weicht Ihr
 ![line](images/banner.png)
 <p align="center">
 <a href="08_a2a_architecture.md"><img src="images/previous.png" width="150px"></a>
-<a href="10_a2a_protokoll.md"><img src="images/next.png" width="150px"></a>
+<a href="10_a2a_inspector.md"><img src="images/next.png" width="150px"></a>
 </p>

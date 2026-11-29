@@ -80,6 +80,7 @@ Mehr dazu in [Kapitel 08, Agent und Harness im Beispiel](08_a2a_architecture.md#
 - Fachagenten (A2A-Server) starten und ihre **Agent Cards** über die Discovery-Adresse `/.well-known/agent-card.json` abrufen
 - Aufträge an Fachagenten senden und den **Lebenslauf einer Aufgabe (Task)** beobachten: eingereicht, in Arbeit, Rückfrage, erledigt, abgelehnt, abgebrochen
 - **Messages, Parts und Artifacts** unterscheiden
+- Begründen, warum Fachagenten oft **ohne LLM** auskommen, und an der Grenze der Schlüsselwortsuche erkennen, wann ein LLM nötig wird
 - Nachvollziehen, wie ein Orchestrator mit LLM anhand der Agent Cards den passenden Fachagenten auswählt
 - Kommunikationsvorgänge (Benutzer, LLM, A2A, MCP) ordnen und trennen
 
@@ -108,7 +109,7 @@ Der **Laborplanungs-Agent** ist der **Orchestrator**. Er unterstützt Sie bei de
 - Python 3.11 oder höher
 - Abgeschlossener Teil 1 [*MCP-Basics*](01_lab.md) (empfohlen, nicht zwingend)
 - Für Lab 03: Ollama 0.13.3 oder höher mit dem Modell `qwen2.5-coder:3b` (wie in Teil 1, kein API-Schlüssel nötig)
-- Für die Laborübungen: Wireshark mit Npcap (Loopback), PowerShell, `curl.exe` (in Windows 10/11 enthalten)
+- Für die Laborübungen: Wireshark mit Npcap (Loopback) und der A2A Inspector ab Version 1.0.0-alpha.2 (Installation in [Kapitel 10](10_a2a_inspector.md))
 
 ## Vorbereitende Aufgaben
 
@@ -145,7 +146,7 @@ Kopieren Sie die Dateien in den Ordner [siehe code in diesem Kapitel:](code_a2a/
 | `a2a_verbindung.py` | – | Hilfsschicht für A2A-Clients (Discovery, Senden, Auswerten, Delegieren) |
 | `a2a_client.py` | Orchestrator (Sie) | **A2A-Client ohne LLM**: Sie wählen den Fachagenten selbst |
 | `planungs_agent_ollama.py` | Orchestrator | **Laborplanungs-Agent** mit Ollama: das LLM wählt den Fachagenten |
-| `anfragen\*.json` | – | Rohe JSON-RPC-Anfragen für Laborübung 2 |
+| `anfragen\*.json` | – | Rohe JSON-RPC-Anfragen für den PowerShell-Anhang in Kapitel 10 |
 | `requirements.txt` | – | Bibliotheken mit Versionsbereichen (wie in *MCP-Basics*) |
 
 > **Wichtig:** Ein Ordner für alles, eine virtuelle Umgebung für alles.
@@ -294,6 +295,14 @@ Die Liste der Basis-URLs steht in `agenten.json`. Von hier aus lädt jeder A2A-C
 
 Zuerst lassen wir das LLM weg. **Sie selbst** sind jetzt der Orchestrator: Sie wählen den Fachagenten aus und formulieren den Auftrag. So sehen Sie das Protokoll ohne Ablenkung.
 
+> **Warum arbeiten die Fachagenten ohne LLM?**
+>
+> **Im Unterricht:** Ohne LLM antwortet ein Fachagent auf dieselbe Eingabe immer gleich. So sehen Sie das Protokoll selbst (Agent Card, Task, Zustände, Artefakte) ohne Rauschen und ohne Halluzinationen. Das ist dieselbe Logik wie im MCP-Teil, wo das Werkzeug auch kein LLM hatte.
+>
+> **In der Praxis:** A2A legt nicht fest, was in einem Agenten steckt. Viele Fachagenten sind deterministische Dienste mit einer A2A-Schnittstelle, z. B. Lagerabfrage, Preisberechnung oder die Anbindung an ein ERP-System. Ein LLM kommt meist nur dort zum Einsatz, wo Sprache verstanden oder geplant werden muss, typischerweise im Orchestrator. Das spart Kosten, macht die Fachagenten prüfbar und schneller.
+>
+> **Reihenfolge in dieser Übung:** In Lab 02 arbeiten Sie ohne LLM. In Aufgabe 2.8 suchen Sie die Grenze dieser Regeln. In Lab 03 kommt das LLM im Orchestrator dazu, und Aufgabe 3.4 zeigt, was es an dieser Grenze ergänzt.
+
 **Aktion (PowerShell-Fenster 2, venv aktiv, Fachagenten laufen in Fenster 1):**
 ```powershell
 cd C:\akademietag_2026\a2a_basics\a2a-demo
@@ -356,6 +365,7 @@ Sehen Sie gleichzeitig in **Fenster 1** nach: Dort steht, dass der Lager-Agent e
 - Aus Ihrer Nachricht wurde eine **Aufgabe (Task)** mit eigener ID und einem **Zustand**.
 - Das Ergebnis kommt als **Artefakt** mit zwei Teilen (**Parts**): einem Text für Menschen und strukturierten Daten für Programme.
 - Den MCP-Aufruf sehen nur Sie in Fenster 1. Über A2A kommt beim Auftraggeber nur das Ergebnis an.
+- Die Zeile `Verstanden: {'farbe': 'blau', 'menge': 30}` stammt nicht von einem Sprachmodell. Der Lager-Agent sucht in Ihrem Text nach **Schlüsselwörtern**: „blaue“ beginnt mit „blau“, also ist die Farbe blau. Die erste Zahl im Text („30“) ist die Menge. Die Antwort „30 Stück angefragt, 45 Stück auf Lager: ausreichend.“ ist ein **fester Textbaustein**, in den nur die Zahlen eingesetzt werden. Wie das im Code aussieht, zeigt [Kapitel 07, Teil C, Abschnitt 3](07_a2a_agent.md#3-den-auftrag-verstehen).
 
 ### Aufgabe 2.2: Rückfrage (INPUT_REQUIRED)
 
@@ -376,17 +386,23 @@ Artefakt 'bestandsauskunft':
 
 **Beobachten Sie:** Die Task-ID ist bei beiden Antworten **dieselbe**. Die Antwort „rot“ allein wäre unverständlich. Erst weil der Client die Task-ID mitschickt, weiß der Lager-Agent, dass „rot“ zur Anfrage über 50 Kabel gehört.
 
+Die Rückfrage entsteht durch eine einfache **Regel**: In „Ich brauche 50 Patchkabel“ steht kein Farbwort aus der Liste des Lager-Agenten, also meldet er `INPUT_REQUIRED`. Beim zweiten Aufruf liest er **alle** Nachrichten der Aufgabe noch einmal: Die 50 kommt aus der ersten Nachricht, „rot“ aus der zweiten (Fenster 1: `Verstanden: {'farbe': 'rot', 'menge': 50}`).
+
 ### Aufgabe 2.3: Ablehnung (REJECTED)
 
 **Eingabe:** `10 grüne Patchkabel`
 
 **Erwartet:** `REJECTED (abgelehnt)` mit der Begründung, dass das Lager grüne Kabel nicht führt. Der Lager-Agent ruft sein Tool gar nicht erst auf (siehe Fenster 1).
 
+Auch das ist eine Regel: „grüne“ steht in einer festen Liste von Farben, die das Lager **nicht** führt (grün, gelb, schwarz, weiß, grau, orange). Eine Farbe, die in **keiner** Liste steht, erkennt der Lager-Agent gar nicht als Farbe. Was dann passiert, untersuchen Sie in Aufgabe 2.8.
+
 ### Aufgabe 2.4: Strukturierte Daten statt Text
 
 **Eingabe:** `{"farbe": "rot", "menge": 40}`
 
 Der Client schickt die Eingabe jetzt als **data-Part** statt als Text-Part. Das Ergebnis ist dasselbe, aber der Lager-Agent muss nichts mehr „verstehen“, weil die Angaben bereits strukturiert sind.
+
+**Beobachten Sie:** Bei einem data-Part liest der Lager-Agent die Felder `farbe` und `menge` direkt aus, ganz ohne Schlüsselwortsuche. Kommen Text und Daten zusammen, haben die Daten Vorrang. Deshalb sind strukturierte Aufträge zwischen Programmen robuster als freier Text.
 
 ### Aufgabe 2.5: Den Bestell-Agenten beauftragen
 
@@ -466,15 +482,50 @@ python a2a_client.py --stream
 
 **Vergleichen Sie mit Fenster 1:** Der Lager-Agent protokolliert dieselben Zustände aus seiner Sicht (`SUBMITTED`, `WORKING`, `COMPLETED`) und zusätzlich, was nur er sieht: wie er den Auftrag verstanden hat und welchen MCP-Aufruf er macht. Fenster 2 zeigt, was davon **über A2A** beim Auftraggeber ankommt.
 
-> **Tipp:** Fehlt im Client ein Ereignis, zeigt `curl.exe` aus [Kapitel 10, Schritt 8](10_a2a_protokoll.md), was der Fachagent tatsächlich gesendet hat. So lässt sich unterscheiden, ob der Server oder der Client die Ursache ist.
+> **Tipp:** Fehlt im Client ein Ereignis, zeigt der A2A Inspector ([Kapitel 10](10_a2a_inspector.md)) oder `curl.exe` aus dessen Anhang, was der Fachagent tatsächlich gesendet hat. So lässt sich unterscheiden, ob der Server oder der Client die Ursache ist.
 
 **Befehle im Client:** `agent <name>` wechselt den Fachagenten, `karte` zeigt dessen Agent Card, `neu` verwirft eine offene Rückfrage, `exit` beendet.
+
+### Aufgabe 2.8: Grenzen der Schlüsselwortsuche
+
+Der Lager-Agent versteht Sprache nicht, er vergleicht Wörter mit festen Listen (siehe Aufgabe 2.1). Suchen Sie jetzt gezielt Formulierungen, an denen das scheitert. Der Prompt muss `[lager]` zeigen (sonst `agent lager`), Streaming ist egal. Ist noch eine Rückfrage offen, geben Sie vorher `neu` ein.
+
+Tragen Sie für jede Eingabe ein, was der Lager-Agent in Fenster 1 **verstanden** hat (Zeile `Verstanden:`) und welchen Zustand er meldet:
+
+| Eingabe | `Verstanden:` (Fenster 1) | Zustand | Richtig verstanden? |
+|---|---|---|---|
+| `Hast du noch 25 Kabel in Scharlach?` | | | |
+| `Wir brauchen 30 dunkelblaue Kabel` | | | |
+| `Zwölf blaue Kabel bitte` | | | |
+| `Für 30 Personen je 2 blaue Kabel` | | | |
+| `20 Kabel, egal welche Farbe, nur nicht blau` | | | |
+
+<details>
+<summary>Lösung (erst nach dem Ausprobieren aufklappen)</summary>
+
+| Eingabe | `Verstanden:` | Zustand | Was ist passiert? |
+|---|---|---|---|
+| `Hast du noch 25 Kabel in Scharlach?` | `{'farbe': None, 'menge': 25}` | `INPUT_REQUIRED` | „Scharlach“ steht in keiner Liste. Der Agent erkennt **keine** Farbe und fragt nach. Antworten Sie wieder mit „Scharlach“, fragt er erneut. Er lehnt also nicht ab, er versteht das Wort nur nicht. |
+| `Wir brauchen 30 dunkelblaue Kabel` | `{'farbe': None, 'menge': 30}` | `INPUT_REQUIRED` | Die Regel prüft, ob ein Wort mit „blau“ **beginnt**. „dunkelblaue“ beginnt mit „dunkel“. |
+| `Zwölf blaue Kabel bitte` | `{'farbe': 'blau', 'menge': None}` | `COMPLETED` | Die Menge wird nur als Ziffer erkannt. Der Agent meldet nur den Bestand („Bestand blaue 1m Patchkabel: 45 Stück“) und sagt nichts dazu, ob zwölf reichen. |
+| `Für 30 Personen je 2 blaue Kabel` | `{'farbe': 'blau', 'menge': 30}` | `COMPLETED` | Die erste Zahl gilt als Menge. Benötigt werden aber 60 Kabel. Der Agent meldet „ausreichend“, obwohl 15 fehlen. **Rechnen** kann er nicht. |
+| `20 Kabel, egal welche Farbe, nur nicht blau` | `{'farbe': 'blau', 'menge': 20}` | `COMPLETED` | Das Wort „blau“ kommt vor, die Verneinung „nicht“ wird übersehen. Der Agent prüft genau die Farbe, die ausgeschlossen war. |
+
+</details>
+
+**Beobachten Sie:**
+- Es gibt zwei Arten von Fehlern: Der Agent **merkt**, dass ihm etwas fehlt, und fragt nach (Scharlach, dunkelblau). Oder er versteht etwas **falsch** und meldet trotzdem `COMPLETED` (30 Personen je 2, „nur nicht blau“). Die zweite Art ist gefährlicher, weil der Auftraggeber nichts davon merkt.
+- Mit einem data-Part wie in Aufgabe 2.4 treten diese Fehler nicht auf, weil nichts interpretiert werden muss. Das Problem liegt also nicht im Protokoll, sondern bei der Frage, **wer** aus freier Sprache einen sauberen Auftrag macht.
+
+**Diskussion:** Würden Sie die Wortlisten erweitern (Scharlach, dunkelblau, Zahlwörter, Verneinungen …) oder das Sprachverständnis an eine andere Stelle verlagern? Diese Frage beantwortet Lab 03.
 
 ---
 
 # Lab 03: Der Orchestrator wählt den Fachagenten (mit LLM)
 
 Jetzt übernimmt der **Laborplanungs-Agent** die Rolle des Orchestrators, die Sie in Lab 02 selbst hatten. Sein LLM plant, rechnet und **entscheidet anhand der Agent Cards**, welcher Fachagent einen Auftrag bekommt.
+
+Die Fachagenten bleiben dabei unverändert und arbeiten weiter **ohne LLM**. Das Sprachmodell sitzt nur an der einen Stelle, an der freie Sprache verstanden und geplant werden muss: im Orchestrator.
 
 **Aktion (Fenster 2, die Fachagenten laufen weiter in Fenster 1):**
 ```powershell
@@ -544,6 +595,30 @@ Stellt ein Fachagent eine Rückfrage (z. B. die Freigabe beim Bestell-Agenten od
 
 Fehlt im Auftrag die Farbe, stellt der Lager-Agent eine Rückfrage. Der Orchestrator gibt sie an Sie weiter (`Ihre Antwort an den Lager-Agent Netzwerklabor:`). Antworten Sie z. B. mit `rot`.
 
+### Aufgabe 3.4: Wann braucht man ein LLM?
+
+Geben Sie dem Orchestrator **dieselben** Formulierungen wie in Aufgabe 2.8. Beginnen Sie vor jeder Eingabe mit `neu`, damit der Verlauf das Ergebnis nicht beeinflusst. Ergänzen Sie Ihre Tabelle um zwei Spalten:
+
+| Eingabe | A2A-Auftrag des Orchestrators (Zeile `[Orchestrator -> …] A2A-Auftrag:`) | `Verstanden:` beim Lager-Agenten (Fenster 1) |
+|---|---|---|
+| `Hast du noch 25 Kabel in Scharlach?` | | |
+| `Wir brauchen 30 dunkelblaue Kabel` | | |
+| `Zwölf blaue Kabel bitte` | | |
+| `Für 30 Personen je 2 blaue Kabel` | | |
+| `20 Kabel, egal welche Farbe, nur nicht blau` | | |
+
+**So arbeitet der Orchestrator:** Sein LLM übersetzt Ihre freie Anfrage in einen kurzen Auftragssatz, z. B. `{"agent": "lager", "auftrag": "Haben wir 60 blaue Patchkabel?"}`. Die Mengen soll es laut System-Prompt selbst ausrechnen. Welche Farben das Lager führt, weiß es aus der Agent Card („1 m, blau oder rot“). Es **kann** also aus „Scharlach“ „rot“ machen, aus „Zwölf“ „12“ und aus „30 Personen je 2“ „60“.
+
+**Beobachten Sie:**
+- Der Auftrag an den Lager-Agenten ist weiterhin ein **Text-Part**. Der Lager-Agent wertet den Satz des LLM wieder mit seinen Schlüsselwörtern aus. Es klappt also nur, wenn das LLM Wörter verwendet, die in seinen Listen stehen.
+- Ein kleines Modell wie `qwen2.5-coder:3b` macht das nicht immer. Es kann „Scharlach“ auch unverändert oder als „scharlachrote“ weitergeben. Beides steht nicht in der Liste des Lager-Agenten. Dann stellt der Lager-Agent seine Rückfrage, und der Orchestrator reicht sie an Sie weiter. Notieren Sie, welche Zeilen bei Ihnen gelingen und welche nicht.
+- Der Lager-Agent selbst hat sich nicht verändert. Verbessert hat sich nur der **Auftrag**, den er bekommt.
+
+**Diskussion:**
+- Wo gehört Sprachverständnis hin: in jeden Fachagenten oder in den Orchestrator? Was spricht für einfache, prüfbare Fachagenten (Kosten, Geschwindigkeit, Nachvollziehbarkeit)?
+- Bei welchen der fünf Eingaben ist der Fehler ohne LLM gefährlicher: bei denen mit Rückfrage oder bei denen mit falschem `COMPLETED`?
+- Wie könnte der Orchestrator den Auftrag noch eindeutiger machen? (Tipp: Aufgabe 2.4)
+
 ---
 
 ## Aufräumen
@@ -558,6 +633,8 @@ Fehlt im Auftrag die Farbe, stellt der Lager-Agent eine Rückfrage. Der Orchestr
 
 - Ergänzen Sie im Lager-Agenten einen zweiten Skill (z. B. `kabel_reservieren`) und prüfen Sie, wie sich die Agent Card ändert.
 - Lassen Sie einen Fachagenten statt einfacher Regeln selbst ein LLM benutzen. Muss der Orchestrator dafür geändert werden?
+- Machen Sie den Auftrag des Orchestrators eindeutig (Anschluss an Aufgabe 3.4): Das LLM soll `{"agent": "lager", "daten": {"farbe": "rot", "menge": 60}}` liefern, und `an_agent_delegieren()` schickt das als data-Part statt als Text. (`RemoteAgent.senden()` in `a2a_verbindung.py` kann bereits ein `dict` als data-Part senden.) Was ändert sich an den Fehlern aus Aufgabe 2.8?
+- Ergänzen Sie den System-Prompt des Orchestrators so, dass er nur Farben aus den Agent Cards weitergibt. Wie oft gelingt Aufgabe 3.4 danach?
 - Bauen Sie einen vierten Fachagenten (eigener Port, eigene Agent Card, Eintrag in `agenten.json`). Ideen in [`zusatz_fachagenten.md`](zusatz_fachagenten.md).
 - Starten Sie einen Fachagenten auf einem zweiten Rechner (Adresse in `HOST` und in `agenten.json` anpassen). Was ändert sich an der Sicherheit?
 - Bauen Sie `mcp_client_ollama.py` aus Teil 1 zu einem echten Agent-Loop aus, der mehrere Werkzeugschritte nacheinander macht (siehe [Kapitel 08](08_a2a_architecture.md#transferaufgabe-vom-mini-harness-zum-agent-loop)).
@@ -570,7 +647,7 @@ Fehlt im Auftrag die Farbe, stellt der Lager-Agent eine Rückfrage. Der Orchestr
 - **A2A-Spezifikation:** https://a2a-protocol.org/latest/specification/
 - **A2A Python SDK:** https://github.com/a2aproject/a2a-python
 - **A2A Beispiele:** https://github.com/a2aproject/a2a-samples
-- **A2A Inspector (Weboberfläche zum Testen von Agenten):** https://github.com/a2aproject/a2a-inspector
+- **A2A Inspector (Weboberfläche zum Testen von Agenten, siehe [Kapitel 10](10_a2a_inspector.md)):** https://github.com/a2aproject/a2a-inspector
 - **Model Context Protocol:** https://modelcontextprotocol.io/
 
 ---

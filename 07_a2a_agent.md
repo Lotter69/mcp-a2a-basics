@@ -164,15 +164,77 @@ Jeder Aufruf erhält optional eine **Nachricht** (z. B. die Rückfrage „Welche
 
 ### 3. Den Auftrag verstehen
 
+Ohne LLM versteht der Lager-Agent Sprache nicht wirklich. Er sucht nach **Schlüsselwörtern**. Das passiert in der Funktion `auftrag_verstehen()` in `lager_agent.py`:
+
 ```python
-for nachricht in nachrichten:
-    for daten in get_data_parts(nachricht.parts):     # a) strukturierte Daten
-        ...
-    text = " ".join(get_text_parts(nachricht.parts))  # b) freier Text
-    ...
+FARBEN_IM_SORTIMENT = {"blau", "rot", "gesamt"}
+FARBEN_NICHT_IM_SORTIMENT = {"grün", "gruen", "gelb", "schwarz", "weiß", "weiss", "grau", "orange"}
+
+def auftrag_verstehen(nachrichten) -> dict:
+    auftrag = {"farbe": None, "menge": None}
+    for nachricht in nachrichten:
+        # a) strukturierte Daten, z. B. {"farbe": "blau", "menge": 30}
+        for daten in get_data_parts(nachricht.parts):
+            if isinstance(daten, dict):
+                if daten.get("farbe"):
+                    auftrag["farbe"] = str(daten["farbe"]).lower()
+                if daten.get("menge") is not None:
+                    auftrag["menge"] = int(daten["menge"])
+        # b) freier Text, z. B. "Haben wir 30 blaue Patchkabel?"
+        text = " ".join(get_text_parts(nachricht.parts)).lower()
+        woerter = re.findall(r"\w+", text)
+        for wort in woerter:
+            if wort.startswith("blau"):
+                auftrag["farbe"] = "blau"
+            elif wort in ("rot", "rote", "roten", "roter", "rotes"):
+                auftrag["farbe"] = "rot"
+            elif wort in ("gesamt", "insgesamt", "alle", "gesamtbestand"):
+                auftrag["farbe"] = "gesamt"
+            elif any(wort.startswith(f) for f in FARBEN_NICHT_IM_SORTIMENT):
+                auftrag["farbe"] = wort
+        menge = re.search(r"\b(\d+)\b(?!\s*m\b)", text)   # "30" ja, "1 m" nein
+        if menge:
+            auftrag["menge"] = int(menge.group(1))
+    return auftrag
 ```
 
-Eine Nachricht besteht aus **Parts**. Der Lager-Agent wertet zwei Arten aus:
+**So arbeitet die Funktion:**
+
+| Schritt | Regel | Beispiel |
+|---|---|---|
+| Text vorbereiten | kleinschreiben, mit `re.findall(r"\w+", ...)` in Wörter zerlegen | „Haben wir 30 blaue Patchkabel?“ → `haben`, `wir`, `30`, `blaue`, `patchkabel` |
+| Farbe blau | Wort **beginnt** mit „blau“ | „blaue“, „blauen“ → blau |
+| Farbe rot | Wort steht in einer festen Liste | „rot“, „rote“, „roten“, „roter“, „rotes“ → rot |
+| Gesamtbestand | Wort steht in einer festen Liste | „gesamt“, „insgesamt“, „alle“ → gesamt |
+| Farbe nicht im Sortiment | Wort beginnt mit einer Farbe aus `FARBEN_NICHT_IM_SORTIMENT` | „grüne“ → wird später abgelehnt (`REJECTED`) |
+| Menge | **erste** ganze Zahl im Text, per regulärem Ausdruck. Folgt ein „m“, ist es eine Länge | „30“ → 30, „1 m“ → keine Menge |
+| data-Part | Felder `farbe` und `menge` werden direkt übernommen, **ohne** Textanalyse | `{"farbe": "rot", "menge": 40}` |
+
+Weil die Funktion **alle** Nachrichten der Aufgabe durchgeht, ergänzt eine Antwort auf eine Rückfrage die erste Nachricht: „Ich brauche 50 Patchkabel“ liefert die Menge, die Antwort „rot“ die Farbe. Kommt eine Angabe mehrfach vor, gilt die letzte.
+
+**Was danach mit dem Ergebnis passiert** (in `execute()`), sind wieder einfache Regeln:
+
+- Keine Farbe erkannt → Rückfrage „Welche Farbe wird benötigt? …“, Zustand `INPUT_REQUIRED`
+- Farbe nicht in `FARBEN_IM_SORTIMENT` → Zustand `REJECTED`, das MCP-Tool wird gar nicht aufgerufen
+- Sonst → Bestand über MCP abfragen und die Antwort aus einem **festen Textbaustein** bauen, in den nur die Zahlen eingesetzt werden:
+
+```python
+zusammenfassung = (
+    f"{auftrag['menge']} Stück angefragt, {bestand} Stück auf Lager: "
+    + ("ausreichend." if ergebnis["ausreichend"]
+       else f"es fehlen {ergebnis['fehlmenge']} Stück.")
+)
+```
+
+Ohne Menge gibt der Lager-Agent nur den Text des MCP-Tools weiter („Bestand blaue 1m Patchkabel: 45 Stück“).
+
+**Grenzen:** Es funktionieren nur Formulierungen, die zu den Listen passen. „Scharlach“ oder „dunkelblau“ erkennt der Agent nicht als Farbe und fragt nach. „Zwölf“ ist für ihn keine Menge. Bei „30 Personen je 2 Kabel“ nimmt er die 30, und bei „nur nicht blau“ übersieht er die Verneinung. Diese Grenzen untersuchen Sie in [Kapitel 06, Aufgabe 2.8 und 3.4](06_a2a_lab.md#aufgabe-28-grenzen-der-schlüsselwortsuche).
+
+> **Warum dann überhaupt ohne LLM?** Im Unterricht bleibt das Verhalten vorhersagbar, und das Protokoll ist ohne Rauschen sichtbar. In der Praxis sind viele Fachagenten genau so gebaut: deterministische Dienste (Lagerabfrage, Preisberechnung, ERP-Anbindung) mit einer A2A-Schnittstelle. Das ist günstiger, schneller und prüfbar. Das Sprachverständnis übernimmt das LLM im Orchestrator, das dem Fachagenten einen sauberen Auftrag weitergibt.
+
+**Parts im Überblick:**
+
+Eine Nachricht besteht aus **Parts**. Der Lager-Agent wertet die ersten beiden Arten aus:
 
 | Part | JSON auf der Leitung | Beispiel |
 |---|---|---|
@@ -181,7 +243,7 @@ Eine Nachricht besteht aus **Parts**. Der Lager-Agent wertet zwei Arten aus:
 | Datei (Inhalt) | `{"raw": "<base64>", "filename": "..."}` | z. B. eine Bestellliste als PDF |
 | Datei (Verweis) | `{"url": "https://..."}` | Link auf ein Dokument |
 
-Der Lager-Agent benutzt hier **einfache Regeln** (Schlüsselwörter, erste Zahl) statt eines LLM. Das reicht für das Beispiel und macht das Verhalten vorhersagbar. Für den Orchestrator ist das nicht erkennbar: Ob hinter einer Agent Card ein großes Sprachmodell, ein kleines oder ein einfaches Programm steckt, bleibt verborgen.
+Für den Orchestrator ist nicht erkennbar, dass der Lager-Agent **einfache Regeln** statt eines LLM benutzt: Ob hinter einer Agent Card ein großes Sprachmodell, ein kleines oder ein einfaches Programm steckt, bleibt verborgen.
 
 ### 4. Ergebnis als Artefakt liefern
 
@@ -256,7 +318,7 @@ Bestell-Agent und Raumbuchungs-Agent sind genauso aufgebaut wie der Lager-Agent.
 | Skill (`id`) | `bestand_pruefen` | `material_bestellen` | `laborraum_buchen` |
 | Werkzeug (MCP-Tool) | `patchkabel_bestand_abfragen` | `patchkabel_katalog_abfragen` | `laborraum_belegung_abfragen` (für beide Räume) |
 | Artefakt | `bestandsauskunft` | `bestellbestaetigung` | `reservierung` |
-| `INPUT_REQUIRED` | Farbe fehlt, Menge fehlt | Farbe oder Menge fehlt; **Freigabe** ab 50 Euro | Wochentag fehlt; **Gegenvorschlag**, wenn der Wunschraum belegt ist |
+| `INPUT_REQUIRED` | Farbe fehlt (fehlt nur die Menge, meldet er den Bestand) | Farbe oder Menge fehlt; **Freigabe** ab 50 Euro | Wochentag fehlt; **Gegenvorschlag**, wenn der Wunschraum belegt ist |
 | `REJECTED` | Farbe nicht im Lager | Farbe nicht beim Lieferanten; über **Budget** von 250 Euro | beide Räume belegt |
 | `CANCELED` | – | Freigabe mit „nein“ verweigert | Gegenvorschlag mit „nein“ abgelehnt |
 
